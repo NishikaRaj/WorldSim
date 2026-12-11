@@ -29,3 +29,5 @@ models/*
 
 # Temporary files
 *.log
+# EPANET temporary simulation files
+temp.*
