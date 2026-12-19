@@ -811,6 +811,7 @@ def create_network_3d(
 # 8. HYDRAULIC SIMULATION
 # ============================================================
 
+
 def run_hydraulic_simulation(
     demand_multiplier=1.0,
     leak_junction=None,
@@ -818,6 +819,7 @@ def run_hydraulic_simulation(
 ):
     import wntr
     from src.simulation.build_network import build_network
+    from src.ml.predict import predict_leak
 
     def simulate(with_leak):
         wn = build_network()
@@ -844,8 +846,16 @@ def run_hydraulic_simulation(
             {name: float(flow[name]) * 1000 for _, _, name in pipes}
         )
 
+    # ========================================================
+    # 1. RUN HYDRAULIC SIMULATIONS
+    # ========================================================
+
     healthy_p, healthy_f = simulate(False)
     current_p, current_f = simulate(bool(leak_junction))
+
+    # ========================================================
+    # 2. CALCULATE LEAK IMPACT
+    # ========================================================
 
     leak_lps = max(current_f["P1"] - healthy_f["P1"], 0)
 
@@ -854,20 +864,61 @@ def run_hydraulic_simulation(
         if healthy_f["P1"] else 0
     )
 
+    # ========================================================
+    # 3. PREPARE ML INPUT
+    # ========================================================
+
+    sensor_data = {
+        "pressure_J1_m": current_p["J1"],
+        "pressure_J2_m": current_p["J2"],
+        "pressure_J3_m": current_p["J3"],
+        "pressure_J4_m": current_p["J4"],
+
+        "flow_P1_Lps": current_f["P1"],
+        "flow_P2_Lps": current_f["P2"],
+        "flow_P3_Lps": current_f["P3"],
+        "flow_P4_Lps": current_f["P4"],
+        "flow_P5_Lps": current_f["P5"],
+
+        "demand_multiplier_J1": demand_multiplier,
+        "demand_multiplier_J2": demand_multiplier,
+        "demand_multiplier_J3": demand_multiplier,
+        "demand_multiplier_J4": demand_multiplier
+    }
+
+    # ========================================================
+    # 4. RUN ML PREDICTION
+    # ========================================================
+
+    ml_prediction = predict_leak(sensor_data)
+
+    # ========================================================
+    # 5. RETURN RESULTS
+    # ========================================================
+
     return {
         "healthy_pressure": healthy_p,
         "healthy_flow": healthy_f,
+
         "pressure": current_p,
         "flow": current_f,
+
         "leakage": leak_lps,
         "supply_pct": supply_pct,
+
         "pressure_delta": {
-            j: current_p[j] - healthy_p[j] for j in base_demands
+            j: current_p[j] - healthy_p[j]
+            for j in base_demands
         },
+
         "flow_delta": {
-            p: current_f[p] - healthy_f[p] for p in healthy_f
-        }
+            p: current_f[p] - healthy_f[p]
+            for p in healthy_f
+        },
+
+        "ml_prediction": ml_prediction
     }
+
 
 
 # ============================================================
@@ -1678,14 +1729,104 @@ elif page == "Scenario Simulator":
         except Exception as e:
             st.error(f"Simulation could not be completed: {e}")
 
-    if st.session_state.last_scenario:
-        result, location, old_severity, old_demand = st.session_state.last_scenario
-        show_simulation_report(
-            result,
-            location,
-            old_severity,
-            old_demand
+    
+if st.session_state.last_scenario:
+
+    result, location, old_severity, old_demand = (
+        st.session_state.last_scenario
+    )
+
+    # Existing hydraulic report
+    show_simulation_report(
+        result,
+        location,
+        old_severity,
+        old_demand
+    )
+
+    # ========================================================
+    # ML INTELLIGENCE REPORT
+    # ========================================================
+
+    prediction = result.get("ml_prediction", {})
+
+    st.markdown("---")
+
+    section("AI Leak Intelligence")
+
+    st.caption(
+        "Machine learning predictions generated from "
+        "the simulated hydraulic sensor measurements."
+    )
+
+    status = prediction.get("status", "Unknown")
+    probability = prediction.get("leak_probability", 0)
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if status == "leak":
+            st.error("LEAK DETECTED")
+        else:
+            st.success("NETWORK HEALTHY")
+
+        st.metric(
+            "Leak Probability",
+            f"{probability * 100:.2f}%"
         )
+
+    with col2:
+        predicted_location = prediction.get("location")
+
+        st.metric(
+            "Predicted Junction",
+            predicted_location if predicted_location else "None"
+        )
+
+        st.metric(
+            "Simulation Demand",
+            f"{old_demand:.2f}x"
+        )
+
+    # ========================================================
+    # LOCALISATION CONFIDENCE
+    # ========================================================
+
+    location_probabilities = prediction.get(
+        "location_probabilities"
+    )
+
+    if status == "leak" and location_probabilities:
+
+        st.markdown("### Junction Localisation Confidence")
+
+        for junction_name, confidence in (
+            location_probabilities.items()
+        ):
+
+            st.write(
+                f"**{junction_name}** — {confidence * 100:.2f}%"
+            )
+
+            st.progress(float(confidence))
+
+        st.info(
+            f"The model identifies **{predicted_location}** "
+            "as the most likely leak location."
+        )
+
+    elif status == "healthy":
+
+        st.success(
+            "The model did not detect a leak in the "
+            "simulated network."
+        )
+
+    st.caption(
+        "Predictions are model estimates based on simulated data, "
+        "not measurements from a real water distribution network."
+    )
+
 
 
 # ============================================================

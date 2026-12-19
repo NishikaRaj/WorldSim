@@ -1,5 +1,7 @@
 
 import pandas as pd
+import joblib
+from pathlib import Path
 
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
@@ -77,3 +79,24 @@ score = balanced_accuracy_score(y, predictions)
 print(f"\nBalanced Accuracy: {score * 100:.2f}%")
 
 print("\n========== EVALUATION COMPLETE ==========")
+# ==========================================
+# SAVE FINAL DEMAND-AWARE MODEL
+# ==========================================
+
+print("\n========== SAVING FINAL MODEL ==========")
+
+# Train final model on the complete dataset
+model.fit(X, y)
+
+# Create models directory
+MODEL_DIR = Path("models")
+MODEL_DIR.mkdir(exist_ok=True)
+
+# Save trained pipeline
+model_path = MODEL_DIR / "leak_detection_demand_aware.joblib"
+
+joblib.dump(model, model_path)
+
+print(f"Model saved successfully: {model_path}")
+print("Training samples:", len(X))
+print("Features:", len(FEATURES))

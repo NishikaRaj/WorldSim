@@ -1,5 +1,7 @@
 
 import pandas as pd
+import joblib
+from pathlib import Path
 
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
@@ -14,13 +16,19 @@ from sklearn.metrics import (
     f1_score
 )
 
-# Load simulation dataset
+# ============================================================
+# 1. LOAD DATASET
+# ============================================================
+
 df = pd.read_csv("outputs/randomized_scenario_dataset.csv")
 
 # Keep only leak scenarios
 leaks = df[df["label"] == "leak"].copy()
 
-# Sensor measurements and demand context
+# ============================================================
+# 2. DEFINE FEATURES
+# ============================================================
+
 FEATURES = [
     "pressure_J1_m",
     "pressure_J2_m",
@@ -37,28 +45,36 @@ FEATURES = [
     "demand_multiplier_J4"
 ]
 
-# Inputs and target
 X = leaks[FEATURES]
 y = leaks["leak_location"]
 
-# Five-fold stratified cross-validation
+# ============================================================
+# 3. DEFINE MODEL
+# ============================================================
+
+def create_model():
+    return Pipeline([
+        ("scaler", StandardScaler()),
+        ("classifier", LogisticRegression(
+            class_weight="balanced",
+            max_iter=1000,
+            random_state=42
+        ))
+    ])
+
+
+# ============================================================
+# 4. STRATIFIED CROSS-VALIDATION
+# ============================================================
+
 cv = StratifiedKFold(
     n_splits=5,
     shuffle=True,
     random_state=42
 )
 
-# Logistic Regression pipeline
-model = Pipeline([
-    ("scaler", StandardScaler()),
-    ("classifier", LogisticRegression(
-        class_weight="balanced",
-        max_iter=1000,
-        random_state=42
-    ))
-])
+model = create_model()
 
-# Generate out-of-fold predictions
 predictions = cross_val_predict(
     model,
     X,
@@ -66,8 +82,14 @@ predictions = cross_val_predict(
     cv=cv
 )
 
-# Evaluation
+# ============================================================
+# 5. EVALUATION
+# ============================================================
+
 print("\n========== LEAK LOCALISATION RESULTS ==========")
+
+print(f"\nTotal leak samples: {len(leaks)}")
+print(f"Input features: {len(FEATURES)}")
 
 print("\nAccuracy:")
 print(f"{accuracy_score(y, predictions):.4f}")
@@ -79,7 +101,7 @@ print("\nMacro F1 Score:")
 print(f"{f1_score(y, predictions, average='macro'):.4f}")
 
 print("\nClassification Report:")
-print(classification_report(y, predictions))
+print(classification_report(y, predictions, zero_division=0))
 
 print("\nConfusion Matrix:")
 print(confusion_matrix(
@@ -88,8 +110,13 @@ print(confusion_matrix(
     labels=["J1", "J2", "J3", "J4"]
 ))
 
-# Save predictions for further analysis
+# ============================================================
+# 6. SAVE CROSS-VALIDATION PREDICTIONS
+# ============================================================
+
 leaks["predicted_location"] = predictions
+
+Path("outputs").mkdir(exist_ok=True)
 
 leaks.to_csv(
     "outputs/localisation_predictions.csv",
@@ -97,5 +124,27 @@ leaks.to_csv(
 )
 
 print("\nPredictions saved to outputs/localisation_predictions.csv")
+
+# ============================================================
+# 7. TRAIN FINAL MODEL ON ALL LEAK SAMPLES
+# ============================================================
+
+print("\n========== TRAINING FINAL LOCALISATION MODEL ==========")
+
+final_model = create_model()
+final_model.fit(X, y)
+
+# Save separately to preserve any older localisation model
+MODEL_DIR = Path("models")
+MODEL_DIR.mkdir(exist_ok=True)
+
+model_path = MODEL_DIR / "leak_localisation_demand_aware.joblib"
+
+joblib.dump(final_model, model_path)
+
+print(f"\nFinal model saved to: {model_path}")
+print(f"Training samples: {len(X)}")
+print(f"Features: {len(FEATURES)}")
+print(f"Classes: {list(final_model.classes_)}")
 
 print("\n========== LOCALISATION COMPLETE ==========")
