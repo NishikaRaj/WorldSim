@@ -31,3 +31,16 @@ models/*
 *.log
 # EPANET temporary simulation files
 temp.*
+# Ignore generated outputs by default
+outputs/*
+
+# Keep datasets required by the dashboard
+!outputs/randomized_scenario_dataset.csv
+!outputs/ml_dataset.csv
+
+# Keep dashboard forecasting data
+!outputs/forecasting/
+outputs/forecasting/*
+!outputs/forecasting/synthetic_demand.csv
+!outputs/forecasting/next_24_hours.csv
+!outputs/forecasting/forecast_hydraulic_results.csv
