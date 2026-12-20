@@ -44,3 +44,9 @@ outputs/forecasting/*
 !outputs/forecasting/synthetic_demand.csv
 !outputs/forecasting/next_24_hours.csv
 !outputs/forecasting/forecast_hydraulic_results.csv
+# Next.js frontend
+frontend/node_modules/
+frontend/.next/
+frontend/.env*
+!frontend/.env.example
+frontend/tsconfig.tsbuildinfo
