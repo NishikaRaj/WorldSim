@@ -267,6 +267,87 @@ footer, #MainMenu {
 hr {
     border-color: #1b3a50;
 }
+
+
+/* WorldSim Nexus — hybrid command-centre refinements */
+.panel, .metric-card {
+    backdrop-filter: blur(10px);
+}
+.metric-card {
+    position: relative;
+    overflow: hidden;
+}
+.metric-card:after {
+    content: "";
+    position: absolute;
+    right: -28px;
+    bottom: -48px;
+    width: 110px;
+    height: 110px;
+    border: 1px solid rgba(40,217,238,.12);
+    border-radius: 50%;
+}
+.command-panel {
+    background: linear-gradient(145deg, rgba(17,43,63,.96), rgba(8,23,37,.96));
+    border: 1px solid #21465e;
+    border-radius: 18px;
+    padding: 18px;
+    min-height: 100%;
+}
+.command-kicker {
+    color: #28d9ee;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.7px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+.command-heading {
+    color: #eaf8ff;
+    font-size: 17px;
+    font-weight: 800;
+    margin-bottom: 5px;
+}
+.command-muted {
+    color: #8eacbf;
+    font-size: 12px;
+    line-height: 1.65;
+}
+.signal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid rgba(91,135,160,.15);
+    color: #b8d0df;
+    font-size: 12px;
+}
+.signal-row:last-child { border-bottom: 0; }
+.signal-value {
+    color: #e8faff;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.small-live-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #20d6a0;
+    box-shadow: 0 0 12px rgba(32,214,160,.8);
+    margin-right: 7px;
+}
+div[data-testid="stPlotlyChart"] {
+    border: 1px solid rgba(45,91,116,.35);
+    border-radius: 15px;
+    overflow: hidden;
+}
+@media (max-width: 900px) {
+    .hero { padding: 24px; }
+    .hero-title { letter-spacing: -1px; }
+}
+
 </style>
 """)
 
@@ -436,51 +517,74 @@ def add_building(
     fig, x, y, width, depth, height,
     name, color, night=False, selected=False
 ):
+    """Add an illustrative 3D building with selectable hover identity."""
     x0, x1 = x - width / 2, x + width / 2
     y0, y1 = y - depth / 2, y + depth / 2
-    z0, z1 = 0.08, 0.08 + height
+    z0, z1 = 0.10, 0.10 + height
 
     vx = [x0, x1, x1, x0, x0, x1, x1, x0]
     vy = [y0, y0, y1, y1, y0, y0, y1, y1]
     vz = [z0, z0, z0, z0, z1, z1, z1, z1]
+
+    building_color = "#ffbd59" if selected else color
+    edge_color = "#ffe1a6" if selected else "#6f9bb2"
 
     fig.add_trace(go.Mesh3d(
         x=vx, y=vy, z=vz,
         i=[0, 0, 4, 4, 0, 0, 1, 1, 2, 2, 3, 3],
         j=[1, 2, 5, 6, 1, 5, 2, 6, 3, 7, 0, 4],
         k=[2, 3, 6, 7, 5, 4, 6, 5, 7, 6, 4, 7],
-        color="#ffbd59" if selected else color,
+        color=building_color,
         opacity=0.98,
         flatshading=True,
         name=name,
         hovertemplate=(
             f"<b>{name}</b><br>"
             f"{BUILDING_INFO.get(name, 'City building')}<br>"
-            f"Height: {height:.1f} units<extra></extra>"
+            f"Illustrative height: {height:.1f} units"
+            "<extra></extra>"
         ),
         showlegend=False
     ))
 
-    # Building windows in night mode
-    if night:
-        wx, wy, wz = [], [], []
-        for level in range(max(1, int(height * 1.3))):
-            for side_x in [-1, 1]:
-                wx.append(x + side_x * width * 0.501)
-                wy.append(y + (level % 3 - 1) * depth * 0.22)
-                wz.append(0.35 + level * 0.62)
-
+    # Fine architectural edges make the blocks easier to read in 3D.
+    edges = [
+        (0, 1), (1, 2), (2, 3), (3, 0),
+        (4, 5), (5, 6), (6, 7), (7, 4),
+        (0, 4), (1, 5), (2, 6), (3, 7)
+    ]
+    for a, b in edges:
         fig.add_trace(go.Scatter3d(
-            x=wx, y=wy, z=wz,
-            mode="markers",
-            marker=dict(size=3, color="#ffd66b"),
+            x=[vx[a], vx[b]], y=[vy[a], vy[b]], z=[vz[a], vz[b]],
+            mode="lines",
+            line=dict(color=edge_color, width=2 if selected else 1),
             hoverinfo="skip",
             showlegend=False
         ))
 
-    # Labels
+    # Warm window lights in night mode.
+    if night:
+        wx, wy, wz = [], [], []
+        levels = max(1, int(height * 1.35))
+        for level in range(levels):
+            z = 0.42 + level * 0.62
+            if z < z1:
+                wx.extend([x0 - 0.012, x1 + 0.012, x0 - 0.012, x1 + 0.012])
+                wy.extend([y - depth * 0.22, y - depth * 0.22,
+                           y + depth * 0.22, y + depth * 0.22])
+                wz.extend([z, z, z, z])
+
+        fig.add_trace(go.Scatter3d(
+            x=wx, y=wy, z=wz,
+            mode="markers",
+            marker=dict(size=3, color="#ffd66b", opacity=.95),
+            hoverinfo="skip",
+            showlegend=False
+        ))
+
+    # Name label floats just above the roof.
     fig.add_trace(go.Scatter3d(
-        x=[x], y=[y], z=[z1 + 0.15],
+        x=[x], y=[y], z=[z1 + 0.18],
         mode="text",
         text=[name],
         textfont=dict(color="#e1f6ff", size=8),
@@ -506,48 +610,80 @@ def create_network_3d(
     flow_step=0,
     selected_building=None
 ):
+    """Build the interactive illustrative city and hydraulic network.
+
+    Plotly supports camera rotation, zoom and pan. Building selection is
+    controlled through the dashboard selector and highlighted in this view.
+    """
     pressures = pressures or base_pressures
     flow_values = flow_values or base_flows
 
     fig = go.Figure()
-
     bg = "#030914" if night else "#071522"
     ground = "#101e2a" if night else "#183344"
-    underground_z = -1.25
+    underground_z = -1.35
 
-    # --------------------------------------------------------
-    # SURFACE
-    # --------------------------------------------------------
-
+    # --------------------------- SURFACE ---------------------------
     if view_mode in ("Both", "Surface"):
-
         fig.add_trace(go.Mesh3d(
-            x=[-3, 9, 9, -3],
-            y=[-5, -5, 5, 5],
+            x=[-3.2, 9.0, 9.0, -3.2],
+            y=[-5.2, -5.2, 5.2, 5.2],
             z=[0, 0, 0, 0],
             i=[0, 0], j=[1, 2], k=[2, 3],
-            color=ground,
-            opacity=0.96,
-            hoverinfo="skip",
-            showlegend=False
+            color=ground, opacity=0.98,
+            hoverinfo="skip", showlegend=False
         ))
 
+        # Subtle city-block grid.
         if show_roads:
             for y in [-4, -2, 0, 2, 4]:
                 fig.add_trace(go.Scatter3d(
-                    x=[-3, 9], y=[y, y], z=[0.04, 0.04],
+                    x=[-3.1, 9.0], y=[y, y], z=[0.035, 0.035],
                     mode="lines",
-                    line=dict(color="#526b7d", width=5),
-                    hoverinfo="skip",
-                    showlegend=False
+                    line=dict(color="#506b7e" if not night else "#344b60", width=8),
+                    hoverinfo="skip", showlegend=False
                 ))
+                # Dashed centre markings.
+                for x0 in [-2.8, -0.8, 1.2, 3.2, 5.2, 7.2]:
+                    fig.add_trace(go.Scatter3d(
+                        x=[x0, x0 + 0.9], y=[y, y], z=[0.052, 0.052],
+                        mode="lines",
+                        line=dict(color="#a6bdc8", width=2, dash="dash"),
+                        hoverinfo="skip", showlegend=False
+                    ))
 
             for x in [-2, 0, 2, 4, 6, 8]:
                 fig.add_trace(go.Scatter3d(
-                    x=[x, x], y=[-5, 5], z=[0.04, 0.04],
+                    x=[x, x], y=[-5.1, 5.1], z=[0.04, 0.04],
                     mode="lines",
-                    line=dict(color="#526b7d", width=5),
-                    hoverinfo="skip",
+                    line=dict(color="#506b7e" if not night else "#344b60", width=7),
+                    hoverinfo="skip", showlegend=False
+                ))
+
+        # Green spaces as small landscaped plots with tree markers.
+        if show_green:
+            for gx, gy in [(-0.8, 1.9), (5.5, 1.9), (1.5, -1.9), (7, -1.9)]:
+                fig.add_trace(go.Mesh3d(
+                    x=[gx - .48, gx + .48, gx + .48, gx - .48],
+                    y=[gy - .42, gy - .42, gy + .42, gy + .42],
+                    z=[.065, .065, .065, .065],
+                    i=[0, 0], j=[1, 2], k=[2, 3],
+                    color="#17684f", opacity=.95,
+                    hovertemplate="Urban green space<extra></extra>",
+                    showlegend=False
+                ))
+                # Tree trunks.
+                fig.add_trace(go.Scatter3d(
+                    x=[gx, gx], y=[gy, gy], z=[.12, .42],
+                    mode="lines",
+                    line=dict(color="#8c6a45", width=4),
+                    hoverinfo="skip", showlegend=False
+                ))
+                fig.add_trace(go.Scatter3d(
+                    x=[gx], y=[gy], z=[.55],
+                    mode="markers",
+                    marker=dict(size=10, color="#20b981", symbol="circle"),
+                    hovertemplate="Tree / green space<extra></extra>",
                     showlegend=False
                 ))
 
@@ -562,248 +698,132 @@ def create_network_3d(
 
             add_building(
                 fig, -2, 0, 1, 1, 1.3,
-                "Water Treatment Facility",
-                "#a27a34",
+                "Water Treatment Facility", "#a27a34",
                 night,
                 selected=(selected_building == "Water Treatment Facility")
             )
 
-        if show_green:
-            for x, y in [
-                (-0.8, 1.9), (5.5, 1.9),
-                (1.5, -1.9), (7, -1.9)
-            ]:
-                fig.add_trace(go.Scatter3d(
-                    x=[x - .35, x + .35, x],
-                    y=[y - .3, y - .3, y + .4],
-                    z=[.1, .1, .1],
-                    mode="markers",
-                    marker=dict(size=9, color="#19a879"),
-                    hovertemplate="Urban green space<extra></extra>",
-                    showlegend=False
-                ))
-
-    # --------------------------------------------------------
-    # UNDERGROUND PIPE NETWORK + FLOW PARTICLES
-    # --------------------------------------------------------
-
+    # ---------------------- UNDERGROUND NETWORK --------------------
     if view_mode in ("Both", "Underground"):
-
-        for start, end, pname in pipes:
-
-            x1, y1, _ = nodes[start]
-            x2, y2, _ = nodes[end]
-
-            flow = float(flow_values.get(pname, 0))
+        for start_node, end_node, pipe_name in pipes:
+            x1, y1, _ = nodes[start_node]
+            x2, y2, _ = nodes[end_node]
+            flow = float(flow_values.get(pipe_name, 0.0))
             magnitude = abs(flow)
 
-            # Reverse direction if simulated flow is negative
             if flow < 0:
                 x1, x2 = x2, x1
                 y1, y2 = y2, y1
 
-            # Pipe glow
+            # Outer glow and inner pipe.
             fig.add_trace(go.Scatter3d(
-                x=[x1, x2],
-                y=[y1, y2],
+                x=[x1, x2], y=[y1, y2],
                 z=[underground_z, underground_z],
                 mode="lines",
-                line=dict(
-                    color="#087f9b",
-                    width=15 if pname == "P1" else 11
-                ),
-                hoverinfo="skip",
-                showlegend=False
+                line=dict(color="#087f9b", width=16 if pipe_name == "P1" else 12),
+                hoverinfo="skip", showlegend=False
             ))
-
-            # Main pipe
             fig.add_trace(go.Scatter3d(
-                x=[x1, x2],
-                y=[y1, y2],
-                z=[underground_z + .025, underground_z + .025],
+                x=[x1, x2], y=[y1, y2],
+                z=[underground_z + .035, underground_z + .035],
                 mode="lines",
-                line=dict(
-                    color="#28d9ee",
-                    width=8 if pname == "P1" else 5
-                ),
-                name=pname,
+                line=dict(color="#28d9ee", width=8 if pipe_name == "P1" else 6),
+                name=pipe_name,
                 hovertemplate=(
-                    f"<b>{pname}</b><br>"
-                    f"{start} → {end}<br>"
-                    f"Flow: {flow:.3f} L/s"
-                    "<extra></extra>"
+                    f"<b>{pipe_name}</b><br>{start_node} → {end_node}<br>"
+                    f"Flow: {flow:.3f} L/s<extra></extra>"
                 ),
                 showlegend=False
             ))
 
-            # ------------------------------------------------
-            # MULTIPLE FLOW PARTICLES
-            # ------------------------------------------------
-
-            # Higher flow = faster particle movement
+            # Moving particles: the frame slider changes their position.
             speed = 0.035 + min(magnitude / 20, 1) * 0.13
-
-            particle_x = []
-            particle_y = []
-            particle_z = []
-            particle_sizes = []
-
+            particle_x, particle_y, particle_z, particle_sizes = [], [], [], []
             for i in range(4):
-
-                phase = i * 0.25
-
-                t = (
-                    flow_step * speed + phase
-                ) % 1.0
-
-                pxp = x1 + (x2 - x1) * t
-                pyp = y1 + (y2 - y1) * t
-
-                particle_x.append(pxp)
-                particle_y.append(pyp)
-                particle_z.append(underground_z + .12)
-
-                particle_sizes.append(
-                    5 + min(magnitude, 20) * .25
-                )
+                t = (flow_step * speed + i * .25) % 1.0
+                particle_x.append(x1 + (x2 - x1) * t)
+                particle_y.append(y1 + (y2 - y1) * t)
+                particle_z.append(underground_z + .13)
+                particle_sizes.append(5 + min(magnitude, 20) * .25)
 
             fig.add_trace(go.Scatter3d(
-                x=particle_x,
-                y=particle_y,
-                z=particle_z,
+                x=particle_x, y=particle_y, z=particle_z,
                 mode="markers",
                 marker=dict(
-                    size=particle_sizes,
-                    color="#ffffff",
-                    line=dict(color="#28d9ee", width=3),
-                    opacity=1
+                    size=particle_sizes, color="#ffffff",
+                    line=dict(color="#28d9ee", width=3), opacity=1
                 ),
-                hovertemplate=(
-                    f"<b>{pname} Flow</b><br>"
-                    f"{flow:.3f} L/s"
-                    "<extra></extra>"
-                ),
+                hovertemplate=f"<b>{pipe_name} flow</b><br>{flow:.3f} L/s<extra></extra>",
                 showlegend=False
             ))
 
-    # --------------------------------------------------------
-    # JUNCTIONS + PRESSURE VISUALISATION
-    # --------------------------------------------------------
+        # Junctions and pressure-coded markers.
+        nx, ny, nz, colors, labels, hover, marker_sizes = [], [], [], [], [], [], []
+        for node_name, (x, y, _) in nodes.items():
+            nx.append(x); ny.append(y); nz.append(underground_z + .02)
+            labels.append(node_name)
 
-    if view_mode in ("Both", "Underground"):
-
-        nx, ny, nz = [], [], []
-        colors, labels, hover = [], [], []
-        marker_sizes = []
-
-        for name, (x, y, _) in nodes.items():
-
-            nx.append(x)
-            ny.append(y)
-            nz.append(underground_z)
-            labels.append(name)
-
-            if name == "R1":
+            if node_name == "R1":
                 colors.append("#ffc857")
-                hover.append(
-                    "Reservoir R1<br>Source head: 100 m"
-                )
-                marker_sizes.append(13)
-
+                hover.append("<b>Reservoir R1</b><br>Source head: 100 m")
+                marker_sizes.append(14)
             else:
-                pressure = pressures.get(name, 0)
-
-                if name == highlighted_node:
-                    colors.append("#ff304f")
-                    marker_sizes.append(19)
-
+                pressure = float(pressures.get(node_name, 0))
+                if node_name == highlighted_node:
+                    colors.append("#ff304f"); marker_sizes.append(19)
                 elif pressure >= 88:
-                    colors.append("#19d3ae")
-                    marker_sizes.append(12)
-
+                    colors.append("#19d3ae"); marker_sizes.append(13)
                 elif pressure >= 85:
-                    colors.append("#ffc857")
-                    marker_sizes.append(12)
-
+                    colors.append("#ffc857"); marker_sizes.append(13)
                 else:
-                    colors.append("#ff8c42")
-                    marker_sizes.append(12)
-
+                    colors.append("#ff8c42"); marker_sizes.append(13)
                 hover.append(
-                    f"<b>{name}</b><br>"
-                    f"Pressure: {pressure:.2f} m"
-                    + (
-                        "<br>⚠ LEAK / INCIDENT LOCATION"
-                        if name == highlighted_node
-                        else ""
-                    )
+                    f"<b>{node_name}</b><br>Pressure: {pressure:.2f} m"
+                    + ("<br>⚠ INCIDENT LOCATION" if node_name == highlighted_node else "")
                 )
 
-        # Selected junction glow
         if highlighted_node in nodes:
-
             hx, hy, _ = nodes[highlighted_node]
-
             fig.add_trace(go.Scatter3d(
-                x=[hx],
-                y=[hy],
-                z=[underground_z + .04],
+                x=[hx], y=[hy], z=[underground_z + .04],
                 mode="markers",
-                marker=dict(
-                    size=27,
-                    color="#ff304f",
-                    opacity=.20,
-                    line=dict(width=0)
-                ),
-                hoverinfo="skip",
-                showlegend=False
+                marker=dict(size=31, color="#ff304f", opacity=.20),
+                hoverinfo="skip", showlegend=False
             ))
 
         fig.add_trace(go.Scatter3d(
-            x=nx,
-            y=ny,
-            z=nz,
+            x=nx, y=ny, z=nz,
             mode="markers+text",
-            text=labels,
-            textposition="top center",
-            marker=dict(
-                size=marker_sizes,
-                color=colors,
-                line=dict(color="white", width=2)
-            ),
-            hovertext=hover,
-            hoverinfo="text",
+            text=labels, textposition="top center",
+            marker=dict(size=marker_sizes, color=colors,
+                        line=dict(color="#eaf8ff", width=2)),
+            hovertext=hover, hoverinfo="text",
             showlegend=False
         ))
 
-    # --------------------------------------------------------
-    # SCENE LAYOUT
-    # --------------------------------------------------------
-
+    # ----------------------------- SCENE ----------------------------
     zrange = (
-        [0, 5.5] if view_mode == "Surface"
-        else [-2, .2] if view_mode == "Underground"
-        else [-2, 5.5]
+        [0, 5.8] if view_mode == "Surface"
+        else [-2.0, .25] if view_mode == "Underground"
+        else [-2.0, 5.8]
     )
-
     fig.update_layout(
-        height=690,
+        height=680,
         paper_bgcolor=bg,
         plot_bgcolor=bg,
-        font=dict(color="#d9f4ff", family="Inter"),
-        margin=dict(l=0, r=0, t=15, b=0),
+        font=dict(color="#d9f4ff", family="Inter", size=10),
+        margin=dict(l=0, r=0, t=12, b=0),
         scene=dict(
             bgcolor=bg,
-            xaxis=dict(visible=False, range=[-3, 9]),
-            yaxis=dict(visible=False, range=[-5, 5]),
+            xaxis=dict(visible=False, range=[-3.3, 9.2]),
+            yaxis=dict(visible=False, range=[-5.3, 5.3]),
             zaxis=dict(visible=False, range=zrange),
             aspectmode="manual",
-            aspectratio=dict(x=1.5, y=1.2, z=.65),
-            camera=dict(eye=dict(x=1.7, y=1.7, z=1.15))
+            aspectratio=dict(x=1.55, y=1.25, z=.72),
+            camera=dict(eye=dict(x=1.65, y=1.65, z=1.15))
         ),
         showlegend=False
     )
-
     return fig
 
 
@@ -926,171 +946,94 @@ def run_hydraulic_simulation(
 # ============================================================
 
 def show_simulation_report(result, leak_junction, severity, demand_multiplier):
-
-    p = result["pressure"]
-    f = result["flow"]
+    """Display the hydraulic result, 3D incident view and comparison charts."""
+    pressure = result["pressure"]
+    flow = result["flow"]
 
     section("Simulation performance")
-
     c1, c2, c3, c4 = st.columns(4)
-
     c1.metric("Estimated leakage", f"{result['leakage']:.3f} L/s")
     c2.metric(
         "Reservoir supply",
-        f"{f['P1']:.3f} L/s",
+        f"{flow['P1']:.3f} L/s",
         f"{result['supply_pct']:+.2f}% vs healthy",
         delta_color="inverse"
     )
-    c3.metric("Minimum pressure", f"{min(p.values()):.2f} m")
+    c3.metric("Minimum pressure", f"{min(pressure.values()):.2f} m")
     c4.metric("Demand multiplier", f"{demand_multiplier:.2f}x")
 
     st.caption(
-        "Leak estimate = additional reservoir supply compared with "
-        "a healthy run at the same demand. Assumes one source and "
+        "Leakage is estimated as the additional reservoir supply compared "
+        "with a healthy run at the same demand. This assumes one source and "
         "no other unmodelled outflows."
     )
 
     section("Hydraulic digital twin")
-
-    
-# --------------------------------------------------------
-# LIVE WATER FLOW ANIMATION CONTROLS
-# --------------------------------------------------------
-
-if "flow_animation_playing" not in st.session_state:
-    st.session_state.flow_animation_playing = False
-
-if "live_flow_step" not in st.session_state:
-    st.session_state.live_flow_step = 0
-
-st.markdown("### LIVE NETWORK ANIMATION")
-
-col1, col2, col3 = st.columns([1, 1, 2])
-
-with col1:
-    if st.button(
-        "▶ Play Flow",
-        use_container_width=True,
-        key="play_flow"
-    ):
-        st.session_state.flow_animation_playing = True
-
-with col2:
-    if st.button(
-        "⏸ Pause",
-        use_container_width=True,
-        key="pause_flow"
-    ):
-        st.session_state.flow_animation_playing = False
-
-with col3:
-    animation_speed = st.slider(
-        "Animation speed",
-        min_value=1,
-        max_value=5,
-        value=2,
-        key="animation_speed"
+    flow_frame = st.slider(
+        "Water-flow particle position",
+        min_value=0, max_value=20, value=6,
+        key="simulation_report_flow_frame"
     )
-
-st.caption(
-    "Watch simulated water particles travel through the "
-    "underground pipeline network."
-)
-
-# --------------------------------------------------------
-# INDEPENDENTLY REFRESH THE NETWORK
-# --------------------------------------------------------
-
-@st.fragment(run_every=0.4)
-def live_network():
-
-    if st.session_state.flow_animation_playing:
-        st.session_state.live_flow_step += animation_speed
-
     st.plotly_chart(
         create_network_3d(
-            pressures=p,
+            pressures=pressure,
             highlighted_node=leak_junction,
-            flow_values=f,
-            flow_step=st.session_state.live_flow_step
+            flow_values=flow,
+            flow_step=flow_frame
         ),
         use_container_width=True,
-        key="live_network_chart"
+        config={"displayModeBar": True, "scrollZoom": True, "displaylogo": False},
+        key="simulation_report_network"
     )
 
-    live_network()
-
-
     pressure_df = pd.DataFrame({
-        "Junction": list(p),
-        "Healthy (m)": [result["healthy_pressure"][j] for j in p],
-        "Current (m)": [p[j] for j in p],
-        "Change (m)": [result["pressure_delta"][j] for j in p]
+        "Junction": list(pressure),
+        "Healthy (m)": [result["healthy_pressure"][j] for j in pressure],
+        "Current (m)": [pressure[j] for j in pressure],
+        "Change (m)": [result["pressure_delta"][j] for j in pressure]
     })
-
     flow_df = pd.DataFrame({
-        "Pipe": list(f),
-        "Healthy (L/s)": [result["healthy_flow"][x] for x in f],
-        "Current (L/s)": [f[x] for x in f],
-        "Change (L/s)": [result["flow_delta"][x] for x in f]
+        "Pipe": list(flow),
+        "Healthy (L/s)": [result["healthy_flow"][pname] for pname in flow],
+        "Current (L/s)": [flow[pname] for pname in flow],
+        "Change (L/s)": [result["flow_delta"][pname] for pname in flow]
     })
 
     left, right = st.columns(2)
-
     with left:
-        longp = pressure_df.melt(
-            "Junction",
-            var_name="Scenario",
-            value_name="Pressure (m)"
+        long_pressure = pressure_df.melt(
+            "Junction", var_name="Scenario", value_name="Pressure (m)"
         )
         fig = px.bar(
-            longp,
-            x="Junction",
-            y="Pressure (m)",
-            color="Scenario",
-            barmode="group",
-            color_discrete_sequence=["#64748b", "#28d9ee"]
+            long_pressure, x="Junction", y="Pressure (m)",
+            color="Scenario", barmode="group",
+            color_discrete_sequence=["#64748b", "#28d9ee"],
+            title="Junction pressure comparison"
         )
         st.plotly_chart(chart_theme(fig), use_container_width=True)
-
     with right:
-        longf = flow_df.melt(
-            "Pipe",
-            var_name="Scenario",
-            value_name="Flow (L/s)"
+        long_flow = flow_df.melt(
+            "Pipe", var_name="Scenario", value_name="Flow (L/s)"
         )
         fig = px.bar(
-            longf,
-            x="Pipe",
-            y="Flow (L/s)",
-            color="Scenario",
-            barmode="group",
-            color_discrete_sequence=["#64748b", "#20d6a0"]
+            long_flow, x="Pipe", y="Flow (L/s)",
+            color="Scenario", barmode="group",
+            color_discrete_sequence=["#64748b", "#20d6a0"],
+            title="Pipeline flow comparison"
         )
         st.plotly_chart(chart_theme(fig), use_container_width=True)
 
     with st.expander("Detailed hydraulic reports"):
         st.markdown("**Junction pressures**")
-        st.dataframe(
-            pressure_df.round(4),
-            use_container_width=True,
-            hide_index=True
-        )
+        st.dataframe(pressure_df.round(4), use_container_width=True, hide_index=True)
         st.markdown("**Pipeline flows**")
-        st.dataframe(
-            flow_df.round(4),
-            use_container_width=True,
-            hide_index=True
-        )
+        st.dataframe(flow_df.round(4), use_container_width=True, hide_index=True)
 
     if leak_junction:
-        worst = min(
-            result["pressure_delta"],
-            key=result["pressure_delta"].get
-        )
+        worst = min(result["pressure_delta"], key=result["pressure_delta"].get)
         st.warning(
             f"{severity} leak introduced at {leak_junction}. "
-            f"Estimated leakage: {result['leakage']:.3f} L/s. "
+            f"Estimated additional supply: {result['leakage']:.3f} L/s. "
             f"Largest pressure reduction: {worst}."
         )
     else:
@@ -1150,167 +1093,165 @@ if page == "Command Centre":
         "INTELLIGENT WATER INFRASTRUCTURE"
     )
 
+    # High-level network KPIs.
     section("Network overview")
-
     cols = st.columns(4)
-
     cards = [
         ("NETWORK NODES", "05", "1 reservoir + 4 junctions"),
         ("PIPELINES", "05", "Connected hydraulic links"),
         ("TOTAL DEMAND", "18.0 L/s", "Baseline demand"),
         ("SOURCE HEAD", "100 m", "Reservoir R1")
     ]
-
     for col, (label, value, note) in zip(cols, cards):
         with col:
             metric_card(label, value, note)
 
-    section("3D digital twin")
+    section("Live digital twin")
 
-    c1, c2, c3 = st.columns([1, 1, 2])
-
-    with c1:
+    control_a, control_b, control_c, control_d = st.columns([1.1, 1, 1, 1.5])
+    with control_a:
         mode = st.selectbox(
-            "Network layer",
-            ["Both", "Surface", "Underground"],
-            key="cc_view"
+            "Network layer", ["Both", "Surface", "Underground"], key="cc_view"
         )
-
-    with c2:
+    with control_b:
         night = st.toggle("Night ambience", key="cc_night")
-
-    with c3:
+    with control_c:
+        cc_show_roads = st.toggle("Roads", value=True, key="cc_roads")
+    with control_d:
         flow_step = st.slider(
-            "Flow animation frame",
-            0, 10, 4,
-            key="cc_flow"
+            "Flow particle frame", 0, 20, 6, key="cc_flow"
         )
 
-    st.plotly_chart(
-        create_network_3d(
-            view_mode=mode,
-            night=night,
-            flow_step=flow_step
-        ),
-        use_container_width=True,
-        key="cc_network"
-    )
+    city_left, intel_right = st.columns([2.25, 1], gap="large")
 
-    st.caption(
-        "Schematic city geometry. Buildings and roads are illustrative; "
-        "hydraulic calculations apply to the five-node, five-pipe model."
-    )
+    with city_left:
+        st.plotly_chart(
+            create_network_3d(
+                view_mode=mode,
+                night=night,
+                show_roads=cc_show_roads,
+                show_buildings=True,
+                show_green=True,
+                flow_step=flow_step
+            ),
+            use_container_width=True,
+            config={
+                "displayModeBar": True,
+                "scrollZoom": True,
+                "displaylogo": False,
+                "responsive": True
+            },
+            key="cc_network"
+        )
+        st.caption(
+            "Drag to rotate · scroll to zoom · right-click/trackpad drag to pan. "
+            "Building and road geometry is illustrative; hydraulic calculations "
+            "apply to the five-node, five-pipe WNTR model."
+        )
+
+    with intel_right:
+        st.markdown(
+            """
+            <div class="command-panel">
+                <div class="command-kicker">System monitor</div>
+                <div class="command-heading"><span class="small-live-dot"></span>Digital twin online</div>
+                <div class="command-muted">Baseline hydraulic state · synthetic model</div>
+                <div class="signal-row"><span>Reservoir R1</span><span class="signal-value">100.0 m head</span></div>
+                <div class="signal-row"><span>Network demand</span><span class="signal-value">18.00 L/s</span></div>
+                <div class="signal-row"><span>Minimum junction pressure</span><span class="signal-value">84.58 m</span></div>
+                <div class="signal-row"><span>Hydraulic links</span><span class="signal-value">5 active</span></div>
+                <div class="signal-row"><span>Incident state</span><span class="signal-value" style="color:#20d6a0">No active incident</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        st.markdown("")
+        st.markdown("### Pressure profile")
+        st.caption("Baseline junction pressure readings")
+        for junction_name, pressure_value in base_pressures.items():
+            st.write(f"**{junction_name}** · {pressure_value:.2f} m")
+            st.progress(min(max(pressure_value / 100, 0), 1))
 
     section("Hydraulic performance")
-
     left, right = st.columns(2)
-
     with left:
-        fig = px.bar(
+        pressure_fig = px.bar(
             pd.DataFrame({
                 "Junction": list(base_pressures),
-                "Pressure": list(base_pressures.values())
+                "Pressure (m)": list(base_pressures.values())
             }),
-            x="Junction",
-            y="Pressure",
-            text_auto=".2f"
+            x="Junction", y="Pressure (m)", text_auto=".2f",
+            title="Baseline junction pressures"
         )
-        fig.update_traces(marker_color="#28d9ee")
-        st.plotly_chart(chart_theme(fig), use_container_width=True)
-
+        pressure_fig.update_traces(marker_color="#28d9ee")
+        st.plotly_chart(chart_theme(pressure_fig), use_container_width=True)
     with right:
-        fig = px.bar(
+        flow_fig = px.bar(
             pd.DataFrame({
                 "Pipeline": list(base_flows),
-                "Flow": list(base_flows.values())
+                "Flow (L/s)": list(base_flows.values())
             }),
-            x="Pipeline",
-            y="Flow",
-            text_auto=".2f"
+            x="Pipeline", y="Flow (L/s)", text_auto=".2f",
+            title="Baseline pipeline flows"
         )
-        fig.update_traces(marker_color="#20d6a0")
-        st.plotly_chart(chart_theme(fig), use_container_width=True)
+        flow_fig.update_traces(marker_color="#20d6a0")
+        st.plotly_chart(chart_theme(flow_fig), use_container_width=True)
 
-    # Emergency response
+    # Emergency response controls remain connected to the existing WNTR + ML path.
     section("Emergency response centre")
-
     st.markdown(
         '<div class="panel"><b>Incident simulation</b><br>'
         '<span style="color:#91aabe;font-size:12px">'
-        'Configure a simulated leak and evaluate the network response.'
+        'Configure a simulated leak and evaluate the hydraulic and ML response.'
         '</span></div>',
         unsafe_allow_html=True
     )
 
     ec1, ec2, ec3 = st.columns(3)
-
     with ec1:
         emergency_node = st.selectbox(
-            "Suspected leak junction",
-            ["J1", "J2", "J3", "J4"],
-            key="cc_em_node"
+            "Suspected leak junction", ["J1", "J2", "J3", "J4"], key="cc_em_node"
         )
-
     with ec2:
         emergency_severity = st.selectbox(
             "Incident severity",
             ["Low", "Medium", "High", "Very High"],
-            index=3,
-            key="cc_em_sev"
+            index=3, key="cc_em_sev"
         )
-
     with ec3:
         emergency_demand = st.selectbox(
-            "Demand condition",
-            ["Normal", "Elevated", "Peak"],
-            key="cc_em_dem"
+            "Demand condition", ["Normal", "Elevated", "Peak"], key="cc_em_dem"
         )
 
     if st.button("🚨 SIMULATE CITY EMERGENCY", use_container_width=True):
-
         try:
-            mult = {
-                "Normal": 1.0,
-                "Elevated": 1.2,
-                "Peak": 1.5
-            }[emergency_demand]
-
-            coeff = {
-                "Low": 0.000025,
-                "Medium": 0.00005,
-                "High": 0.000075,
-                "Very High": 0.0001
+            multiplier = {"Normal": 1.0, "Elevated": 1.2, "Peak": 1.5}[emergency_demand]
+            coefficient = {
+                "Low": 0.000025, "Medium": 0.00005,
+                "High": 0.000075, "Very High": 0.0001
             }[emergency_severity]
 
             with st.spinner("Running healthy and incident WNTR simulations..."):
                 st.session_state.last_emergency = run_hydraulic_simulation(
-                    mult, emergency_node, coeff
+                    multiplier, emergency_node, coefficient
                 )
 
             st.session_state.emergency_meta = (
-                emergency_node,
-                emergency_severity,
-                emergency_demand,
-                mult
+                emergency_node, emergency_severity, emergency_demand, multiplier
             )
-
             st.success("Emergency simulation completed.")
+        except Exception as exc:
+            st.error(f"Emergency simulation failed: {exc}")
 
-        except Exception as e:
-            st.error(f"Emergency simulation failed: {e}")
-
-    if st.session_state.last_emergency:
-        node, sev, dem, mult = st.session_state.emergency_meta
-
+    if st.session_state.last_emergency and st.session_state.emergency_meta:
+        node, severity, demand_label, multiplier = st.session_state.emergency_meta
         with st.expander("View emergency incident report", expanded=True):
             st.success(
-                f"Simulated {sev} leak at {node} under {dem.lower()} demand."
+                f"Simulated {severity} leak at {node} under {demand_label.lower()} demand."
             )
             show_simulation_report(
-                st.session_state.last_emergency,
-                node,
-                sev,
-                mult
+                st.session_state.last_emergency, node, severity, multiplier
             )
 
 
@@ -1377,12 +1318,19 @@ elif page == "3D Network Explorer":
             selected_building=None if selected_building == "None" else selected_building
         ),
         use_container_width=True,
+        config={
+            "displayModeBar": True,
+            "scrollZoom": True,
+            "displaylogo": False,
+            "responsive": True
+        },
         key="explorer_3d"
     )
 
     st.caption(
-        "Move the flow frame slider to reposition the schematic water-flow markers. "
-        "This is a visual animation, not a transient hydraulic simulation."
+        "Drag to rotate · scroll to zoom · right-click/trackpad drag to pan. "
+        "Use the building selector to highlight a city object. Flow particles "
+        "are a visual animation, not a transient hydraulic simulation."
     )
 
     section("Object inspector")
@@ -1730,102 +1678,103 @@ elif page == "Scenario Simulator":
             st.error(f"Simulation could not be completed: {e}")
 
     
-if st.session_state.last_scenario:
 
-    result, location, old_severity, old_demand = (
-        st.session_state.last_scenario
-    )
+    if st.session_state.last_scenario:
 
-    # Existing hydraulic report
-    show_simulation_report(
-        result,
-        location,
-        old_severity,
-        old_demand
-    )
-
-    # ========================================================
-    # ML INTELLIGENCE REPORT
-    # ========================================================
-
-    prediction = result.get("ml_prediction", {})
-
-    st.markdown("---")
-
-    section("AI Leak Intelligence")
-
-    st.caption(
-        "Machine learning predictions generated from "
-        "the simulated hydraulic sensor measurements."
-    )
-
-    status = prediction.get("status", "Unknown")
-    probability = prediction.get("leak_probability", 0)
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        if status == "leak":
-            st.error("LEAK DETECTED")
-        else:
-            st.success("NETWORK HEALTHY")
-
-        st.metric(
-            "Leak Probability",
-            f"{probability * 100:.2f}%"
+        result, location, old_severity, old_demand = (
+            st.session_state.last_scenario
         )
 
-    with col2:
-        predicted_location = prediction.get("location")
-
-        st.metric(
-            "Predicted Junction",
-            predicted_location if predicted_location else "None"
+        # Existing hydraulic report
+        show_simulation_report(
+            result,
+            location,
+            old_severity,
+            old_demand
         )
 
-        st.metric(
-            "Simulation Demand",
-            f"{old_demand:.2f}x"
+        # ========================================================
+        # ML INTELLIGENCE REPORT
+        # ========================================================
+
+        prediction = result.get("ml_prediction", {})
+
+        st.markdown("---")
+
+        section("AI Leak Intelligence")
+
+        st.caption(
+            "Machine learning predictions generated from "
+            "the simulated hydraulic sensor measurements."
         )
 
-    # ========================================================
-    # LOCALISATION CONFIDENCE
-    # ========================================================
+        status = prediction.get("status", "Unknown")
+        probability = prediction.get("leak_probability", 0)
 
-    location_probabilities = prediction.get(
-        "location_probabilities"
-    )
+        col1, col2 = st.columns(2)
 
-    if status == "leak" and location_probabilities:
+        with col1:
+            if status == "leak":
+                st.error("LEAK DETECTED")
+            else:
+                st.success("NETWORK HEALTHY")
 
-        st.markdown("### Junction Localisation Confidence")
-
-        for junction_name, confidence in (
-            location_probabilities.items()
-        ):
-
-            st.write(
-                f"**{junction_name}** — {confidence * 100:.2f}%"
+            st.metric(
+                "Leak Probability",
+                f"{probability * 100:.2f}%"
             )
 
-            st.progress(float(confidence))
+        with col2:
+            predicted_location = prediction.get("location")
 
-        st.info(
-            f"The model identifies **{predicted_location}** "
-            "as the most likely leak location."
+            st.metric(
+                "Predicted Junction",
+                predicted_location if predicted_location else "None"
+            )
+
+            st.metric(
+                "Simulation Demand",
+                f"{old_demand:.2f}x"
+            )
+
+        # ========================================================
+        # LOCALISATION CONFIDENCE
+        # ========================================================
+
+        location_probabilities = prediction.get(
+            "location_probabilities"
         )
 
-    elif status == "healthy":
+        if status == "leak" and location_probabilities:
 
-        st.success(
-            "The model did not detect a leak in the "
-            "simulated network."
+            st.markdown("### Junction Localisation Confidence")
+
+            for junction_name, confidence in (
+                location_probabilities.items()
+            ):
+
+                st.write(
+                    f"**{junction_name}** — {confidence * 100:.2f}%"
+                )
+
+                st.progress(float(confidence))
+
+            st.info(
+                f"The model identifies **{predicted_location}** "
+                "as the most likely leak location."
+            )
+
+        elif status == "healthy":
+
+            st.success(
+                "The model did not detect a leak in the "
+                "simulated network."
+            )
+
+        st.caption(
+            "Predictions are model estimates based on simulated data, "
+            "not measurements from a real water distribution network."
         )
-
-    st.caption(
-        "Predictions are model estimates based on simulated data, "
-        "not measurements from a real water distribution network."
-    )
 
 
 
