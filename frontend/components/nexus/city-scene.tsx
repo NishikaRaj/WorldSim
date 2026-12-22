@@ -1,6 +1,13 @@
 'use client'
 
-import { Edges, Environment, Html, Lightformer, OrbitControls } from '@react-three/drei'
+import {
+  Billboard,
+  Edges,
+  Environment,
+  Lightformer,
+  OrbitControls,
+  Text,
+} from '@react-three/drei'
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -923,79 +930,86 @@ function JunctionNode({
   selected: boolean
   onSelect: (id: string) => void
 }) {
-  const [hovered, setHovered] = useState(false)
   const color = statusColor(p, junction.status)
-  const isLeak = junction.id === LEAK_ID
-  const active = selected || hovered
-  const riserHeight = 0.02 - PIPE_Y
-
-  const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation()
-    onSelect(junction.id)
-  }
 
   return (
-    <group
-      position={[junction.x, 0, junction.z]}
-      onClick={handleClick}
-      onPointerOver={(e) => {
-        e.stopPropagation()
-        setHovered(true)
-        document.body.style.cursor = 'pointer'
-      }}
-      onPointerOut={() => {
-        setHovered(false)
-        document.body.style.cursor = ''
-      }}
-    >
-      <mesh position={[0, PIPE_Y, 0]}>
-        <cylinderGeometry args={[0.13, 0.13, 0.22, 20]} />
-        <meshStandardMaterial color="#3a4658" metalness={0.8} roughness={0.3} />
+    <group position={[junction.x, SURFACE, junction.z]}>
+      {/* Base pedestal */}
+      <mesh position={[0, 0.09, 0]} castShadow>
+        <cylinderGeometry args={[0.19, 0.24, 0.18, 24]} />
+        <meshStandardMaterial
+          color="#263747"
+          metalness={0.65}
+          roughness={0.35}
+        />
       </mesh>
-      <mesh position={[0, PIPE_Y, 0]}>
-        <sphereGeometry args={[isLeak ? 0.1 : 0.075, 20, 20]} />
-        <meshBasicMaterial color={hdr(color, 2.4)} toneMapped={false} />
+
+      {/* Junction core */}
+      <mesh
+        position={[0, 0.28, 0]}
+        castShadow
+        onClick={(event) => {
+          event.stopPropagation()
+          onSelect(junction.id)
+        }}
+      >
+        <sphereGeometry args={[selected ? 0.19 : 0.145, 24, 24]} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={selected ? 1.4 : 0.65}
+          metalness={0.25}
+          roughness={0.25}
+        />
       </mesh>
-      <mesh position={[0, PIPE_Y + riserHeight / 2, 0]}>
-        <cylinderGeometry args={[0.012, 0.012, riserHeight, 6]} />
-        <meshBasicMaterial color={hdr(color, 1.4)} transparent opacity={0.8} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={7}>
-        <circleGeometry args={[0.16, 32]} />
-        <meshStandardMaterial color="#2a3240" metalness={0.7} roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={8}>
-        <ringGeometry args={[0.17, 0.22, 40]} />
-        <meshBasicMaterial color={hdr(color, 1.8)} toneMapped={false} />
-      </mesh>
-      {active && (
-        <mesh position={[0, 0.024, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={8}>
-          <ringGeometry args={[0.3, 0.33, 48]} />
-          <meshBasicMaterial color={hdr(p.selected, 1.4)} toneMapped={false} />
+
+      {/* Selection ring */}
+      {selected && (
+        <mesh
+          position={[0, 0.12, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <ringGeometry args={[0.27, 0.33, 40]} />
+          <meshBasicMaterial
+            color="#ffffff"
+            transparent
+            opacity={0.9}
+            side={THREE.DoubleSide}
+          />
         </mesh>
       )}
-      <mesh position={[0, -0.2, 0]}>
-        <boxGeometry args={[0.7, 1, 0.7]} />
+
+      {/* Junction label */}
+      <Billboard position={[0, 0.68, 0]} follow>
+        <Text
+          fontSize={0.17}
+          anchorX="center"
+          anchorY="middle"
+          color="#e2e8f0"
+          outlineWidth={0.008}
+          outlineColor="#07111b"
+          textAlign="center"
+        >
+          {junction.id}
+        </Text>
+      </Billboard>
+
+      {/* Invisible larger interaction target */}
+      <mesh
+        position={[0, 0.25, 0]}
+        onClick={(event) => {
+          event.stopPropagation()
+          onSelect(junction.id)
+        }}
+      >
+        <sphereGeometry args={[0.32, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      {(active || isLeak) && (
-        <Html position={[0, 0.75, 0]} center zIndexRange={[20, 0]}>
-          <div
-            className={`pointer-events-none flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-1 font-mono text-[10px] leading-none shadow-lg backdrop-blur ${
-              isLeak
-                ? 'border-destructive/50 bg-background/85 text-destructive'
-                : 'border-border bg-background/85 text-foreground'
-            }`}
-          >
-            <span className="font-semibold">{junction.id}</span>
-            <span className="text-muted-foreground">{junction.pressure} m</span>
-            {isLeak && <span className="font-semibold">LEAK</span>}
-          </div>
-        </Html>
-      )}
     </group>
   )
 }
+
+
 
 function Reservoir({ p }: { p: Palette }) {
   const surface = useRef<THREE.Mesh>(null)
@@ -1079,14 +1093,19 @@ function Reservoir({ p }: { p: Palette }) {
         <cylinderGeometry args={[0.1, 0.1, 0.08 - PIPE_Y, 16]} />
         <meshBasicMaterial color={hdr(p.flow, 1.2)} toneMapped={false} />
       </mesh>
-      <Html position={[0, wallHeight + 0.75, 0]} center zIndexRange={[10, 0]}>
-        <div className="pointer-events-none flex flex-col gap-1 whitespace-nowrap rounded border border-border bg-background/85 px-2.5 py-1.5 font-mono text-[10px] leading-none text-foreground shadow-lg backdrop-blur">
-          <span className="font-semibold tracking-wide">{RESERVOIR.id} · Reservoir</span>
-          <span className="text-muted-foreground">
-            Level <span className="text-primary">{RESERVOIR.level}%</span> · 4.2 ML
-          </span>
-        </div>
-      </Html>
+            <Billboard position={[0, wallHeight + 0.75, 0]} follow>
+        <Text
+          fontSize={0.13}
+          anchorX="center"
+          anchorY="middle"
+          color="#e2e8f0"
+          outlineWidth={0.008}
+          outlineColor="#07111b"
+          textAlign="center"
+        >
+          {`${RESERVOIR.id} · Reservoir\nLevel ${RESERVOIR.level}% · 4.2 ML`}
+        </Text>
+      </Billboard>
     </group>
   )
 }

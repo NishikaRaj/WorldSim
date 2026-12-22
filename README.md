@@ -4,10 +4,35 @@
 WorldSim is a simulation-based digital twin prototype that combines hydraulic modelling, machine learning, demand forecasting, and interactive 3D visualisation to analyse the behaviour of an urban water distribution network.
 
 **WorldSim Nexus** is its interactive command centre, providing a unified interface to explore network conditions, inspect simulated scenarios, forecast demand, and detect and localise potential pipeline leaks.
-
-The project demonstrates how hydraulic simulation and AI/ML techniques can work together to support smarter water infrastructure monitoring.
-
 ---
+
+
+## Dashboard Preview
+
+### WorldSim Nexus Command Centre
+
+![WorldSim Dashboard](docs/screenshots/dashboard.png)
+
+*Unified command centre for monitoring the simulated water distribution network.*
+
+### 3D Network Explorer
+
+![3D Network Explorer](docs/screenshots/network-explorer.png)
+
+*Interactive 3D city environment with buildings, pipelines, reservoir and junctions.*
+
+### AI/ML Analytics — Demand Intelligence
+
+![Demand Intelligence](docs/screenshots/ml-analytics1.png)
+
+*Water demand analysis and forecasting.*
+
+### AI/ML Analytics — Leak Detection
+
+![Leak Detection](docs/screenshots/ml-analytics2.png)
+
+*Machine-learning-powered leak detection and analysis.*
+
 
 ## Overview
 
