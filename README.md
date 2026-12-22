@@ -12,8 +12,9 @@ WorldSim is a simulation-based digital twin prototype that combines hydraulic mo
 ### WorldSim Nexus Command Centre
 
 ![WorldSim Dashboard](docs/screenshots/dashboard.png)
+![WorldSim Nexus Command Centre](docs/screenshots/dashboard1.png)
 
-*Unified command centre for monitoring the simulated water distribution network.*
+*The WorldSim Nexus Command Centre — real-time dashboard interface for exploring simulated network pressure, demand, pipe flow and leak scenarios.*
 
 ### 3D Network Explorer
 
